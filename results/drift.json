@@ -1,0 +1,34 @@
+{
+ "source": "FD001",
+ "alpha": 0.1,
+ "interval_halfwidth": 19.91,
+ "rows": [
+  {
+   "target": "FD001",
+   "same_as_training": true,
+   "domain_auc": 0.928,
+   "mean_psi": 0.269,
+   "max_psi": 0.347,
+   "rmse": 12.58,
+   "coverage": 0.9
+  },
+  {
+   "target": "FD003",
+   "same_as_training": false,
+   "domain_auc": 0.973,
+   "mean_psi": 0.77,
+   "max_psi": 1.32,
+   "rmse": 20.03,
+   "coverage": 0.62
+  },
+  {
+   "target": "FD002",
+   "same_as_training": false,
+   "domain_auc": 1.0,
+   "mean_psi": 3.185,
+   "max_psi": 4.627,
+   "rmse": 34.15,
+   "coverage": 0.34
+  }
+ ]
+}
