@@ -16,7 +16,7 @@ This project predicts the **remaining useful life (RUL)** of turbofan engines fr
 | FD001 | 100 / 100 | 1 | HPC degradation |
 | FD002 | 260 / 259 | 6 | HPC degradation |
 | FD003 | 100 / 100 | 1 | HPC + fan degradation |
-| FD004 | 248 / 249 | 6 | HPC + fan degradation |
+| FD004 | 249 / 248 | 6 | HPC + fan degradation |
 
 ## Method
 
@@ -48,7 +48,61 @@ Two monitors that need no labels are compared with what actually happened to err
 
 ## Results
 
-<!-- results go here after the run -->
+Run on a MacBook, all four subsets in about 3 minutes. The tables are from `results/summary.md`.
+
+**Accuracy** on the official test engines (RMSE in cycles / PHM08 score; lower is better):
+
+| Subset | linear | gbm | cnn |
+|---|---|---|---|
+| FD001 | 15.89 / 409 | **12.58 / 258** | 17.02 / 704 |
+| FD002 | 16.13 / 1,059 | **13.56 / 875** | 18.77 / 1,975 |
+| FD003 | 17.09 / 833 | **13.05 / 328** | 25.36 / 13,660 |
+| FD004 | 18.98 / 1,742 | **14.11 / 918** | 20.24 / 2,006 |
+
+![predictions](docs/predictions.png)
+
+**90% prediction intervals** for the best model (`gbm`), checked on the test engines:
+
+| Subset | Split conformal: half-width, coverage | Adaptive (CQR): mean width, coverage |
+|---|---|---|
+| FD001 | ±19.9 cycles, 90.0% | 45.5 cycles, 87.0% |
+| FD002 | ±23.6, 89.2% | 43.9, 90.3% |
+| FD003 | ±22.3, 89.0% | 43.5, 88.0% |
+| FD004 | ±24.5, 91.5% | 52.4, 85.1% |
+
+**Maintenance rule**: pull an engine when its estimate is 30 cycles or fewer, judged against its true remaining life.
+
+| Subset (engines due) | Rule applied to | Missed failures | Early pulls | Mean life left when pulled |
+|---|---|---|---|---|
+| FD001 (25 due) | point estimate | 4 | 0 | 16.2 |
+| | conformal lower bound | **0** | 5 | 22.3 |
+| | CQR lower bound | **0** | **2** | 19.1 |
+| FD002 (61 due) | point estimate | 2 | 2 | 13.4 |
+| | conformal lower bound | **0** | 29 | 22.6 |
+| | CQR lower bound | **0** | **10** | 16.8 |
+| FD003 (20 due) | point estimate | 1 | 2 | 17.5 |
+| | conformal lower bound | **0** | 10 | 26.4 |
+| | CQR lower bound | **0** | **2** | 18.0 |
+| FD004 (53 due) | point estimate | 6 | 3 | 14.7 |
+| | conformal lower bound | **0** | 28 | 24.6 |
+| | CQR lower bound | 1 | **16** | 20.9 |
+
+**Drift**: a `gbm` model trained, normalised and calibrated on FD001, then served on other subsets.
+
+| Served on | Domain-classifier AUC | Mean PSI | RMSE | 90% interval coverage |
+|---|---|---|---|---|
+| FD001 test engines (no drift) | 0.928 | 0.27 | 12.58 | 90.0% |
+| FD003 (new fault mode) | 0.973 | 0.77 | 20.03 | **62.0%** |
+| FD002 (six unseen regimes) | 1.000 | 3.19 | 34.15 | **34.0%** |
+
+![drift](docs/drift.png)
+
+What the run shows:
+- **Gradient-boosted trees on window features win on every subset** (RMSE 12.6–14.1). Regime normalisation keeps FD002 and FD004, with their six operating conditions, almost as accurate as the single-condition subsets.
+- **The small CNN underperforms**, by a wide margin on FD003. Its validation error rose after the first epochs on FD001 and FD003, a sign of overfitting with this little data and no tuning. It is kept as an honest baseline rather than tuned until it wins.
+- **Split-conformal intervals held their promise.** Coverage was 89.0–91.5% against a 90% target, on test engines the model never saw. The adaptive CQR intervals came out a little under target on FD001 and FD004 (87%, 85%). Calibration uses every cycle of the held-out engines, while the test set has one cut-off point per engine, so the two are only approximately exchangeable.
+- **Intervals change the maintenance decision.** Acting on the point estimate misses 1–6 failing engines per subset. Acting on the lower end of the interval misses none (one on FD004 with CQR). The fixed-width conformal band pays for that with many early pulls (29 on FD002). The adaptive CQR band, narrower on healthy engines, catches the same failures with far fewer early pulls: 10 instead of 29 on FD002, 2 instead of 10 on FD003.
+- **Interval coverage breaks under drift, and input-only monitors see it.** On a new fault mode (FD003) coverage falls to 62%, and on unseen operating regimes (FD002) to 34%, with error up 1.6 and 2.7 times. Mean PSI rises with the damage: 0.27, then 0.77, then 3.19. The domain classifier separates even FD001's own test engines from its training engines (AUC 0.93). That is because test trajectories stop early and so contain fewer end-of-life cycles. Its reference data should be chosen to match what is served, which is why PSI is the clearer signal here.
 
 ## Run it
 
